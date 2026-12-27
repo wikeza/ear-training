@@ -98,8 +98,9 @@ const Microphone = {
       });
     } catch (error) {
       this.problem = error.name === "NotFoundError" ? "No microphone found."
-        : error.name === "NotAllowedError" ? "The microphone is blocked in the browser."
-        : "The microphone didn't start.";
+        : error.name === "NotAllowedError" ? this.blockedBy(error)
+        : error.name === "NotReadableError" ? "Another app may be using the microphone. Close it and press Turn on."
+        : `The microphone didn't start (${error.name}).`;
       return;
     }
     this.source = context.createMediaStreamSource(this.stream);
@@ -126,6 +127,13 @@ const Microphone = {
       this.problem = "The microphone was disconnected.";
       Practice.showMicrophone();
     };
+  },
+
+  // A site can't lift a block, so say where the player can. Chrome mentions "system" when the device blocks it.
+  blockedBy(error) {
+    return /system/i.test(error.message)
+      ? "This device doesn't let the browser use the microphone. Allow it in the device settings, under the browser app's permissions, then press Turn on."
+      : "The microphone is blocked for this site. Tap the icon beside the web address, open Permissions, allow the microphone, then press Turn on.";
   },
 
   stop() {
