@@ -1,4 +1,4 @@
-.ודשע// The practice screen: play a question, let the player search, check the answer when it is submitted.
+// The practice screen: play a question, let the player search, check the answer when it is submitted.
 const Practice = {
   question: null,
   answer: [],        // only the latest notes, as many as the question needs
