@@ -8,6 +8,7 @@ class NoteDetector {
     this.noise = 0.002;      // how loud the room is when nobody plays
     this.pending = null;     // a note that started and is not named yet
     this.lastAttack = -1;
+    this.past = [];          // the last few pieces of sound, to know what was already ringing
   }
 
   // samples: the latest ~85 ms. deaf: ignore this moment (the site itself is making sound).
@@ -21,6 +22,8 @@ class NoteDetector {
     const before = this.recent.length ? Math.min(...this.recent.map(r => r.level)) : level;
     this.recent.push({ at: now, level });
     this.noise = Math.min(0.02, level < this.noise ? level : this.noise * 1.0005 + 1e-7);
+    this.past.push(samples.slice());
+    if (this.past.length > 4) this.past.shift();
 
     if (deaf) { this.pending = null; return { level }; }
 
@@ -29,13 +32,13 @@ class NoteDetector {
       now - this.lastAttack > 0.13;
     if (attack) {
       this.lastAttack = now;
-      this.pending = { from: now + samples.length / this.sampleRate + 0.01, until: now + 0.8, seen: [] };
+      this.pending = { from: now + samples.length / this.sampleRate + 0.01, until: now + 0.8, seen: [], before: this.past[0] };
     }
 
     let note = null;
     if (this.pending && now >= this.pending.from) {
-      const { seen } = this.pending;
-      seen.push(this.pitch(samples));
+      const { seen, before } = this.pending;
+      seen.push(this.pitch(samples, before));
       const last = seen.slice(-3);
       if (last.length === 3 && last[0] !== null && last.every(m => m === last[0])) {
         note = last[0];
@@ -50,8 +53,35 @@ class NoteDetector {
     if (this.pending) { this.pending.from += seconds; this.pending.until += seconds; }
   }
 
+  // How strong one frequency is.
+  strength(samples, frequency) {
+    const step = 2 * Math.PI * frequency / this.sampleRate, turn = 2 * Math.PI / samples.length;
+    let x = 0, y = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const v = samples[i] * (1 - Math.cos(turn * i));
+      x += v * Math.cos(step * i);
+      y += v * Math.sin(step * i);
+    }
+    return Math.hypot(x, y);
+  }
+
+  // Two notes ringing together look like one much lower note. The new note is the one whose
+  // overtones just appeared, so look only at what was added since before the attack.
+  overtone(samples, before, frequency) {
+    const added = [];
+    for (let n = 1; n <= 12 && n * frequency < 5000; n++) {
+      added.push(Math.max(0, this.strength(samples, n * frequency) - this.strength(before, n * frequency)) ** 2);
+    }
+    const all = added.reduce((a, b) => a + b, 0);
+    for (const n of [6, 5, 4, 3, 2]) {
+      const own = added.reduce((a, b, i) => (i + 1) % n ? a : a + b, 0);
+      if (own > all * 0.95) return n;
+    }
+    return 1;
+  }
+
   // YIN: finds how long one vibration takes. Returns a MIDI number, or null when unsure.
-  pitch(samples) {
+  pitch(samples, before = null) {
     const longest = Math.ceil(this.sampleRate / 85), shortest = Math.floor(this.sampleRate / 1000);
     const size = samples.length - longest - 1;
     const difference = new Float32Array(longest + 2);
@@ -75,7 +105,9 @@ class NoteDetector {
     const [a, b, c] = [difference[best - 1], difference[best], difference[best + 1]];
     const bend = a - 2 * b + c;
     const period = best + (bend ? (a - c) / (2 * bend) : 0);
-    const exact = 69 + 12 * Math.log2(this.sampleRate / period / 440);
+    let frequency = this.sampleRate / period;
+    if (before) frequency *= this.overtone(samples, before, frequency);
+    const exact = 69 + 12 * Math.log2(frequency / 440);
     const midi = Math.round(exact);
     return Math.abs(exact - midi) < 0.4 ? midi : null;
   }
@@ -112,13 +144,15 @@ const Microphone = {
 
     const samples = new Float32Array(size);
     const detector = new NoteDetector(context.sampleRate);
+    // How late the site's own sound reaches the microphone. Phones can be later than they report.
+    const late = () => Math.max(0.2, context.outputLatency || 0);
     this.on = true;
     this.timer = setInterval(() => {
       analyser.getFloatTimeDomainData(samples);
       const now = context.currentTime;
-      const deaf = now < sound.lastStart + 0.35 + (context.outputLatency || 0);
+      const deaf = now < sound.lastStart + 0.35 + late();
       const { level, attack, note } = detector.process(samples, now, deaf);
-      if (attack && sound.playing.size) { sound.stop(); detector.delay(0.15); }
+      if (attack && sound.playing.size) { sound.stop(); detector.delay(0.15 + late()); }
       this.onLevel(level);
       if (note !== null && note !== undefined) this.onNote(note);
     }, 20);
