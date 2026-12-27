@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ear Training</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="home" class="screen">
+    <header>
+      <h1>Ear Training</h1>
+      <div class="swatches" role="radiogroup" aria-label="Background colour">
+        <label title="Purple"><input type="radio" name="color" data-setting="color" value="purple" aria-label="Purple"><span style="--swatch: #8e6fd8"></span></label>
+        <label title="Blue"><input type="radio" name="color" data-setting="color" value="blue" aria-label="Blue"><span style="--swatch: #4a9be0"></span></label>
+        <label title="Green"><input type="radio" name="color" data-setting="color" value="green" aria-label="Green"><span style="--swatch: #4bb070"></span></label>
+        <label title="Yellow"><input type="radio" name="color" data-setting="color" value="yellow" aria-label="Yellow"><span style="--swatch: #e6b92e"></span></label>
+      </div>
+      <button type="button" id="theme" class="quiet">Dark mode</button>
+    </header>
+    <main>
+      <h2>What do you want to practise?</h2>
+      <p class="hint">Choose one or more. With several, the questions are mixed.</p>
+      <div id="cards"></div>
+
+      <div class="title"><h2>What you miss, what you hear well</h2>
+        <button type="button" id="history-reset" class="quiet">Start over</button></div>
+      <div id="history"></div>
+
+      <h2>Settings</h2>
+      <div class="settings">
+        <fieldset>
+          <legend>Range</legend>
+          <label><input type="radio" name="range" data-setting="range" value="normal"><span>Regular, G3 to C5</span></label>
+          <label><input type="radio" name="range" data-setting="range" value="full"><span>Full, G2 to G5</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Note names</legend>
+          <label><input type="radio" name="names" data-setting="names" value="solfege"><span>Do Re Mi</span></label>
+          <label><input type="radio" name="names" data-setting="names" value="letters"><span>C D E</span></label>
+        </fieldset>
+        <label class="slider">Time between quick notes
+          <input type="range" data-setting="gap" min="0.2" max="1" step="0.05"><output id="gap-value"></output></label>
+        <label class="check"><input type="checkbox" data-setting="referenceC"> Reference C: play C before every question</label>
+        <label class="check"><input type="checkbox" data-setting="autoNext"> Go to the next question by itself</label>
+        <label class="check"><input type="checkbox" data-setting="rolled"> Rolled chord: play the notes very fast, almost together</label>
+        <p class="hint">Works in Two quick notes, Four notes and Five notes.</p>
+        <label class="check"><input type="checkbox" data-setting="realChords"> Real chords only: major, minor, 7ths and 9ths instead of random notes</label>
+        <p class="hint">Works in Four notes and Five notes, from the lowest note up.</p>
+      </div>
+    </main>
+    <div class="start">
+      <button type="button" id="start-button" class="primary" disabled>Start</button>
+      <p id="start-note" role="status"></p>
+    </div>
+  </div>
+
+  <div id="practice" class="screen" hidden>
+    <header>
+      <button type="button" id="back" class="quiet">← Back</button>
+      <h1 id="category"></h1>
+    </header>
+    <main class="stage">
+      <p id="slots"></p>
+      <div class="result" aria-live="polite">
+        <p id="verdict" class="verdict"></p>
+        <p id="interval"></p>
+      </div>
+      <div class="actions">
+        <button type="button" id="again" title="Space">Play again</button>
+        <button type="button" id="other">Other notes</button>
+        <button type="button" id="main" class="primary" title="Enter">Submit answer</button>
+      </div>
+      <div class="tools">
+      <div id="mic">
+        <span class="meter" aria-hidden="true"><span id="mic-level"></span></span>
+        <span id="mic-text"></span>
+        <button type="button" id="mic-toggle" class="quiet">Turn on</button>
+      </div>
+      <label class="check"><input type="checkbox" data-setting="referenceC"> Reference C</label>
+      </div>
+    </main>
+    <div class="case">
+      <div class="scroller"><div id="piano" role="group" aria-label="Piano"></div></div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/notes.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/questions.js"></script>
+  <script src="js/history.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/piano.js"></script>
+  <script src="js/microphone.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/practice.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/notes-background.js"></script>
+</body>
+</html>

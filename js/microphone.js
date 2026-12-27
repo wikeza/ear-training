@@ -1,0 +1,138 @@
+// Listens to the real piano and reports each note that is played.
+
+// The listening itself: gets short pieces of sound, says when a new note starts and which one it is.
+class NoteDetector {
+  constructor(sampleRate) {
+    this.sampleRate = sampleRate;
+    this.recent = [];        // loudness over the last moments
+    this.noise = 0.002;      // how loud the room is when nobody plays
+    this.pending = null;     // a note that started and is not named yet
+    this.lastAttack = -1;
+  }
+
+  // samples: the latest ~85 ms. deaf: ignore this moment (the site itself is making sound).
+  process(samples, now, deaf = false) {
+    let sum = 0;
+    const tail = Math.floor(this.sampleRate * 0.02);
+    for (let i = samples.length - tail; i < samples.length; i++) sum += samples[i] ** 2;
+    const level = Math.sqrt(sum / tail);
+
+    this.recent = this.recent.filter(r => now - r.at < 0.12);
+    const before = this.recent.length ? Math.min(...this.recent.map(r => r.level)) : level;
+    this.recent.push({ at: now, level });
+    this.noise = Math.min(0.02, level < this.noise ? level : this.noise * 1.0005 + 1e-7);
+
+    if (deaf) { this.pending = null; return { level }; }
+
+    // A new note is a sudden jump in loudness, not just sound that is still ringing.
+    const attack = level > Math.max(0.002, this.noise * 3) && level > before * 1.5 &&
+      now - this.lastAttack > 0.13;
+    if (attack) {
+      this.lastAttack = now;
+      this.pending = { from: now + samples.length / this.sampleRate + 0.01, until: now + 0.8, seen: [] };
+    }
+
+    let note = null;
+    if (this.pending && now >= this.pending.from) {
+      const { seen } = this.pending;
+      seen.push(this.pitch(samples));
+      const last = seen.slice(-3);
+      if (last.length === 3 && last[0] !== null && last.every(m => m === last[0])) {
+        note = last[0];
+        this.pending = null;
+      } else if (now > this.pending.until) this.pending = null;
+    }
+    return { level, attack, note };
+  }
+
+  // Waits a little longer before naming the note, until the site's own sound has faded.
+  delay(seconds) {
+    if (this.pending) { this.pending.from += seconds; this.pending.until += seconds; }
+  }
+
+  // YIN: finds how long one vibration takes. Returns a MIDI number, or null when unsure.
+  pitch(samples) {
+    const longest = Math.ceil(this.sampleRate / 85), shortest = Math.floor(this.sampleRate / 1000);
+    const size = samples.length - longest - 1;
+    const difference = new Float32Array(longest + 2);
+    let total = 0, best = -1;
+    for (let lag = 1; lag <= longest + 1; lag++) {
+      let sum = 0;
+      for (let i = 0; i < size; i++) { const d = samples[i] - samples[i + lag]; sum += d * d; }
+      total += sum;
+      difference[lag] = total ? sum * lag / total : 1;
+    }
+    for (let lag = shortest; lag <= longest; lag++) {
+      if (difference[lag] < 0.12) {
+        while (lag < longest && difference[lag + 1] < difference[lag]) lag++;
+        best = lag;
+        break;
+      }
+      if (best < 0 || difference[lag] < difference[best]) best = lag;
+    }
+    if (difference[best] > 0.14) return null;   // unsure: better to miss a note than to name a wrong one
+
+    const [a, b, c] = [difference[best - 1], difference[best], difference[best + 1]];
+    const bend = a - 2 * b + c;
+    const period = best + (bend ? (a - c) / (2 * bend) : 0);
+    const exact = 69 + 12 * Math.log2(this.sampleRate / period / 440);
+    const midi = Math.round(exact);
+    return Math.abs(exact - midi) < 0.4 ? midi : null;
+  }
+}
+
+// The connection to the real microphone.
+const Microphone = {
+  on: false,
+  problem: "",
+  onNote: () => {},
+  onLevel: () => {},
+
+  async start() {
+    if (this.on) return;
+    this.problem = "";
+    try {
+      // The browser's speech clean-up damages piano sound, so it is switched off.
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+    } catch (error) {
+      this.problem = error.name === "NotFoundError" ? "No microphone found."
+        : error.name === "NotAllowedError" ? "The microphone is blocked in the browser."
+        : "The microphone didn't start.";
+      return;
+    }
+    this.source = context.createMediaStreamSource(this.stream);
+    const rumble = new BiquadFilterNode(context, { type: "highpass", frequency: 60 });
+    let size = 2048;
+    while (size < context.sampleRate * 0.085) size *= 2;
+    const analyser = new AnalyserNode(context, { fftSize: size });
+    this.source.connect(rumble).connect(analyser);   // not connected to the speakers
+
+    const samples = new Float32Array(size);
+    const detector = new NoteDetector(context.sampleRate);
+    this.on = true;
+    this.timer = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      const now = context.currentTime;
+      const deaf = now < sound.lastStart + 0.35 + (context.outputLatency || 0);
+      const { level, attack, note } = detector.process(samples, now, deaf);
+      if (attack && sound.playing.size) { sound.stop(); detector.delay(0.15); }
+      this.onLevel(level);
+      if (note !== null && note !== undefined) this.onNote(note);
+    }, 20);
+    this.stream.getAudioTracks()[0].onended = () => {
+      this.stop();
+      this.problem = "The microphone was disconnected.";
+      Practice.showMicrophone();
+    };
+  },
+
+  stop() {
+    if (!this.on) return;
+    this.on = false;
+    clearInterval(this.timer);
+    this.source.disconnect();
+    this.stream.getTracks().forEach(track => track.stop());
+  },
+};
