@@ -133,7 +133,7 @@ const Microphone = {
   blockedBy(error) {
     return /system/i.test(error.message)
       ? "This device doesn't let the browser use the microphone. Allow it in the device settings, under the browser app's permissions, then press Turn on."
-      : "The microphone is blocked for this site. Tap the icon beside the web address, open Permissions, allow the microphone, then press Turn on.";
+      : "The microphone is blocked. Tap the icon beside the web address and allow it under Permissions. Not listed there? Allow it for the browser app in the device settings. Then press Turn on.";
   },
 
   stop() {
