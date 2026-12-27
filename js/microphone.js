@@ -98,7 +98,7 @@ const Microphone = {
       });
     } catch (error) {
       this.problem = error.name === "NotFoundError" ? "No microphone found."
-        : error.name === "NotAllowedError" ? this.blockedBy(error)
+        : error.name === "NotAllowedError" ? await this.blockedBy(error)
         : error.name === "NotReadableError" ? "Another app may be using the microphone. Close it and press Turn on."
         : `The microphone didn't start (${error.name}).`;
       return;
@@ -130,10 +130,13 @@ const Microphone = {
   },
 
   // A site can't lift a block, so say where the player can. Chrome mentions "system" when the device blocks it.
-  blockedBy(error) {
-    return /system/i.test(error.message)
+  async blockedBy(error) {
+    let site = "unknown";   // what the browser remembers for this site: granted, denied or prompt
+    try { site = (await navigator.permissions.query({ name: "microphone" })).state; } catch { /* not supported */ }
+    const where = /system/i.test(error.message)
       ? "This device doesn't let the browser use the microphone. Allow it in the device settings, under the browser app's permissions, then press Turn on."
       : "The microphone is blocked. Tap the icon beside the web address and allow it under Permissions. Not listed there? Allow it for the browser app in the device settings. Then press Turn on.";
+    return `${where} (Details: ${error.message}; site: ${site}.)`;
   },
 
   stop() {
